@@ -267,6 +267,20 @@ installer wrote it), a managed install wins over it and the daemon logs one
 `external_upstream_ignored` event; see
 [Upgrading a host that already has a browser unit](#upgrading-a-host-that-already-has-a-browser-unit).
 
+### OpenAB Switchboard (optional)
+
+A Linux node can dial an `openab-sb` switchboard without exposing an inbound port. The daemon sends plain MCP JSON-RPC over the outbound WebSocket and reconnects after network failures. Use a file containing the VM secret (mode `600`):
+
+```sh
+chmod 600 ~/.config/oab-computer/switchboard-secret
+oab-computer \
+  --switchboard wss://<switchboard-host>/vm/attach \
+  --switchboard-secret-file ~/.config/oab-computer/switchboard-secret \
+  --switchboard-profile owner
+```
+
+For a systemd user unit, set `SWITCHBOARD_URL`, `SWITCHBOARD_SECRET_FILE` and optionally `SWITCHBOARD_PROFILE=observe|owner` in the unit environment. Remote switchboards require `wss://`; plain `ws://` is accepted only for loopback. A 401 is retried slowly, and close code 4002 (replaced) or 4003 (secret revoked) stops the dialer.
+
 ## 4. Browser tools (`@playwright/mcp`)
 
 The daemon serves the 32 `browser_*` tools from a **managed** Playwright MCP: Node.js, the npm

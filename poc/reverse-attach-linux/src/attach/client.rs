@@ -387,7 +387,7 @@ pub(crate) fn dial_loop(config: DialGrant) {
             Ok((mut socket, _resp)) => {
                 let connected_at = Instant::now();
                 set_state(&registry, &grant_id, "attached");
-                let end = serve_socket(&mut socket, &profile, cancelled.as_ref(), &tuning);
+                let end = serve_socket(&mut socket, &profile, cancelled.as_ref(), &tuning, false);
                 // Only a connection that stayed up resets the backoff, so a
                 // runtime that accepts and drops at once is not redialled every
                 // second.
@@ -428,7 +428,7 @@ pub(crate) fn dial_loop(config: DialGrant) {
 }
 
 /// How one attached socket ended.
-enum SocketEnd {
+pub(crate) enum SocketEnd {
     /// DELETE: the grant was revoked locally.
     Cancelled,
     /// A terminal close code (§9.2): end the grant with this reason.
@@ -459,11 +459,12 @@ impl Drop for CancelOnDrop {
 /// every `tuning.keepalive`. A read blocks for `READ_POLL` while a call runs and
 /// up to `IDLE_READ_POLL` (or the next keepalive) when none does, so an idle
 /// attach wakes a few times a second rather than fifty.
-fn serve_socket(
+pub(crate) fn serve_socket(
     socket: &mut WebSocket<MaybeTlsStream<TcpStream>>,
     profile: &str,
     cancelled: &AtomicBool,
     tuning: &DialTuning,
+    switchboard: bool,
 ) -> SocketEnd {
     let (replies, outbox) = mpsc::channel::<String>();
     let calls_cancelled = Arc::new(AtomicBool::new(false));
@@ -524,7 +525,12 @@ fn serve_socket(
             Ok(Message::Close(frame)) => {
                 let _ = socket.flush();
                 let code = frame.as_ref().map(|f| u16::from(f.code)).unwrap_or(1000);
-                return match disposition_close(code) {
+                let disposition = if switchboard && code == 4003 {
+                    Disposition::Stop("revoked".to_string())
+                } else {
+                    disposition_close(code)
+                };
+                return match disposition {
                     Disposition::Stop(reason) => SocketEnd::Stop(reason),
                     Disposition::Redial => SocketEnd::Redial,
                 };
@@ -652,7 +658,7 @@ fn sleep_until_backoff(
     now_epoch_secs() < deadline_epoch_secs && !cancelled.load(Ordering::Acquire)
 }
 
-fn build_ws_request(url: &str, secret: &str) -> Result<Request<()>, String> {
+pub(crate) fn build_ws_request(url: &str, secret: &str) -> Result<Request<()>, String> {
     use tungstenite::handshake::client::generate_key;
 
     // Determine host authority for the Host header.

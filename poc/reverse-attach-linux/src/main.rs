@@ -55,6 +55,7 @@ mod sigstop;
 mod state;
 mod stdio_client;
 mod sweep;
+mod switchboard;
 #[cfg(test)]
 mod test_exec;
 #[cfg(test)]
@@ -95,6 +96,11 @@ fn main() {
             std::process::exit(2);
         };
         std::process::exit(browser_cli::run(&rest));
+    }
+    match switchboard::config_from_args(&args[1..]) {
+        Ok(Some(config)) => switchboard::spawn(config),
+        Ok(None) => {}
+        Err(error) => { eprintln!("switchboard: {error}"); std::process::exit(64); }
     }
     // SIGTERM, SIGINT and SIGHUP stop the managed child and its tree, then end the daemon. SIGKILL
     // cannot be handled: the transient unit (BindsTo the daemon unit) is what covers it.
