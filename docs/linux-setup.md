@@ -133,6 +133,19 @@ sudo tailscale up --hostname="$(hostname)" --accept-dns=false --accept-routes=fa
 with no URL at all, check `curl -4 -m 8 https://controlplane.tailscale.com/` — see
 [Gotchas](#gotchas).
 
+### Connecting to the SB Pod
+
+When `openab-sb` runs in Kubernetes without an Ingress, NodePort or LoadBalancer, the SB Tailscale sidecar is the endpoint. The Ubuntu VM must be logged into the same tailnet; same-LAN placement does not bypass this path. Verify the VM can see the SB node:
+
+```sh
+tailscale status
+tailscale ping <sb-tailscale-host>
+```
+
+Use the SB node name from the Tailscale admin console or `tailscale status` in the Linux Switchboard URL, for example `wss://openab-sb.<tailnet>.ts.net/vm/attach`. The VM does not need `tailscale serve` for the Switchboard path; it only needs an outbound Tailscale connection.
+
+For a headless VM, `tailscale up` can use an operator-created, appropriately tagged auth key. Do not commit the key or put it in this guide; pass it interactively or through a temporary environment variable, then confirm with `tailscale status`.
+
 ## 2. Get the daemon
 
 **Prebuilt (preferred).** Every `v*` release ships `oab-computer-VERSION-linux-arm64.tar.gz`
