@@ -3,7 +3,7 @@
 #
 #   V=<release version, a release after 0.12.0>; A=$(dpkg --print-architecture)   # arm64 | amd64
 #   curl -fsSL "https://github.com/openabdev/openab-computer/releases/download/v$V/oab-computer-$V-linux-$A.tar.gz" | tar xz
-#   cd oab-computer-$V-linux-$A && ./install-linux.sh [--allow-login you@example.com] [--browser managed|none] [--headless-seat]
+#   cd oab-computer-$V-linux-$A && ./install-linux.sh [--allow-login you@example.com] [--browser managed|none] [--headless-seat] [--switchboard URL --switchboard-secret-file PATH]
 #
 # Installs the binary and the daemon unit under your home, generates or keeps the bearer token and
 # detects the Tailscale login. The browser (Playwright and Chromium) is a separate step the binary
@@ -31,6 +31,7 @@ BASE="$HOME/.local/oab-computer"
 CFG="$HOME/.config/oab-computer"
 UNITS="$HOME/.config/systemd/user"
 ALLOW_LOGIN=""; BROWSER_MODE=""; NO_BROWSER=0; YES=0; APPLY=0; PORT=8795; SERVE_PORT=8444; HEADLESS_SEAT=0
+SWITCHBOARD_URL=""; SWITCHBOARD_SECRET_FILE=""; SWITCHBOARD_PROFILE=""
 USER="${USER:-$(id -un)}"
 
 usage_err() { echo "install-linux.sh: $*" >&2; exit 64; }
@@ -45,6 +46,9 @@ while [ $# -gt 0 ]; do
     --headless-seat) HEADLESS_SEAT=1; shift;;   # no desktop on this box: run a headless sway as the seat
     --port) val $# "$1"; PORT="$2"; shift 2;;
     --serve-port) val $# "$1"; SERVE_PORT="$2"; shift 2;;
+    --switchboard) val $# "$1"; SWITCHBOARD_URL="$2"; shift 2;;
+    --switchboard-secret-file) val $# "$1"; SWITCHBOARD_SECRET_FILE="$2"; shift 2;;
+    --switchboard-profile) val $# "$1"; SWITCHBOARD_PROFILE="$2"; shift 2;;
     *) echo "unknown arg: $1" >&2; exit 64;;
   esac
 done
@@ -64,6 +68,21 @@ case "$SERVE_PORT" in ""|*[!0-9]*) usage_err "--port and --serve-port take numbe
 valid_port "$PORT" || usage_err "--port takes a port number from 1 to 65535"
 valid_port "$SERVE_PORT" || usage_err "--serve-port takes a port number from 1 to 65535"
 case "$ALLOW_LOGIN" in *[[:space:]]*|*[\"\'\\\$\`]*) usage_err "--allow-login must not contain spaces or quotes";; esac
+case "$SWITCHBOARD_URL" in
+  "") ;;
+  wss://*/vm/attach|ws://localhost*/vm/attach|ws://127.*/vm/attach) ;;
+  *) usage_err "--switchboard must be wss://.../vm/attach (or loopback ws://)";;
+esac
+case "$SWITCHBOARD_SECRET_FILE" in
+  "") ;;
+  /*) ;;
+  *) usage_err "--switchboard-secret-file must be an absolute path";;
+esac
+case "$SWITCHBOARD_SECRET_FILE" in *[[:space:]]*|*[\"\'\\\$\`?\#@]*) usage_err "--switchboard-secret-file must not contain spaces or shell metacharacters";; esac
+case "$SWITCHBOARD_PROFILE" in ""|observe|owner) ;; *) usage_err "--switchboard-profile takes observe or owner";; esac
+[ -z "$SWITCHBOARD_URL" ] || [ -n "$SWITCHBOARD_SECRET_FILE" ] || usage_err "--switchboard-secret-file is required with --switchboard"
+[ -z "$SWITCHBOARD_SECRET_FILE" ] || [ -n "$SWITCHBOARD_URL" ] || usage_err "--switchboard is required with --switchboard-secret-file"
+[ -z "$SWITCHBOARD_PROFILE" ] || [ -n "$SWITCHBOARD_URL" ] || usage_err "--switchboard is required with --switchboard-profile"
 case "$USER" in *[!A-Za-z0-9_.-]*|"") usage_err "unexpected user name '$USER'";; esac
 
 need() { command -v "$1" >/dev/null || { echo "missing: $1 (apt-get install $2)" >&2; exit 78; }; }
@@ -281,6 +300,9 @@ Environment=MCP_TOKEN_FILE=$CFG/token
 Environment=MCP_ALLOW_LOGIN=$ALLOW_LOGIN
 Environment=WAYLAND_DISPLAY=$WL
 Environment=XDG_RUNTIME_DIR=/run/user/%U
+$(if [ -n "$SWITCHBOARD_URL" ]; then
+  printf 'Environment=SWITCHBOARD_URL=%s\nEnvironment=SWITCHBOARD_SECRET_FILE=%s\nEnvironment=SWITCHBOARD_PROFILE=%s\n' "$SWITCHBOARD_URL" "$SWITCHBOARD_SECRET_FILE" "${SWITCHBOARD_PROFILE:-observe}"
+fi)
 Restart=always
 RestartSec=2
 # Exit 64 means a configuration the daemon refuses (for example a non-loopback upstream URL):

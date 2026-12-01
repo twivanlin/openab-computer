@@ -174,7 +174,20 @@ has managed "sudo tailscale serve --bg --https=8444 http://127.0.0.1:9000" out
 no_root_ran managed
 has managed "Sign in once" out
 
-# 3. --yes behaves like --browser managed.
+# 3. Switchboard flags are rendered into the owned daemon unit without copying the secret.
+mkdir -p "$T/switchboard-secret"
+printf 'sb-secret\n' >"$T/switchboard-secret/vm-secret"
+run switchboard --browser none --allow-login ci-user \
+  --switchboard wss://sb.example.ts.net/vm/attach \
+  --switchboard-secret-file "$T/switchboard-secret/vm-secret" \
+  --switchboard-profile owner
+[ -f "/switchboard/home/.config/systemd/user/oab-computer.service" ] || fail "switchboard: unit not written"
+has switchboard "Environment=SWITCHBOARD_URL=wss://sb.example.ts.net/vm/attach" home/.config/systemd/user/oab-computer.service
+has switchboard "Environment=SWITCHBOARD_SECRET_FILE=$T/switchboard-secret/vm-secret" home/.config/systemd/user/oab-computer.service
+has switchboard "Environment=SWITCHBOARD_PROFILE=owner" home/.config/systemd/user/oab-computer.service
+lacks switchboard "sb-secret" home/.config/systemd/user/oab-computer.service
+
+# 4. --yes behaves like --browser managed.
 run yes --yes
 p=$(line_of yes "oab-computer browser plan"); i=$(line_of yes "oab-computer browser install")
 if ! { [ -n "$p" ] && [ -n "$i" ] && [ "$p" -lt "$i" ]; }; then fail "yes: plan and install not in that order"; fi
