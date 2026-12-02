@@ -2,6 +2,9 @@ name: Build Linux artifact
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/linux-switchboard
 
 permissions:
   contents: read
