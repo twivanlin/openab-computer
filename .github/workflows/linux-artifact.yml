@@ -1,0 +1,43 @@
+name: Build Linux artifact
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Linux amd64 artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out the selected branch or commit
+        uses: actions/checkout@v4
+
+      - name: Build in Debian 12
+        run: scripts/build-linux-debian12.sh
+
+      - name: Package the binary and installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="oab-computer-linux-amd64-${GITHUB_SHA::7}"
+          mkdir -p "$name"
+          cp poc/reverse-attach-linux/target/release/oab-computer "$name/oab-computer"
+          cp scripts/install-linux.sh "$name/install-linux.sh"
+          cp poc/reverse-attach-linux/README.md "$name/README.md"
+          chmod 755 "$name/oab-computer" "$name/install-linux.sh"
+          tar czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+
+      - name: Upload Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: oab-computer-linux-amd64-${{ github.sha }}
+          path: |
+            oab-computer-linux-amd64-*.tar.gz
+            oab-computer-linux-amd64-*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
